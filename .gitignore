@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# GameGuard local sensitive files
+
+venv/
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.db.backup
+*.sqlite3
+.mfa.key
+.env
