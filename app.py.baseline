@@ -1,0 +1,120 @@
+
+
+from flask import Flask, render_template, request, redirect, url_for
+from flask import session
+from database import init_db
+from auth import register_user, verify_user
+import secrets
+import hmac
+
+app = Flask(__name__)
+app.secret_key = secrets.token_hex(32)
+
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax"
+)
+
+
+@app.context_processor
+def inject_csrf_token():
+    if "csrf_token" not in session:
+        session["csrf_token"] = secrets.token_hex(32)
+
+    return {"csrf_token": session["csrf_token"]}
+
+
+@app.before_request
+def protect_forms():
+    if request.method == "POST":
+        expected = session.get("csrf_token", "")
+        received = request.form.get("csrf_token", "")
+
+        if not expected or not hmac.compare_digest(expected, received):
+            return "Invalid security token.", 400
+
+
+@app.route("/")
+def home():
+    return render_template("login.html")
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+
+    if request.method == "POST":
+
+        username = request.form.get("username", "")
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if password != confirm_password:
+            return render_template(
+                "register.html",
+                error="Passwords do not match."
+            )
+
+        success, message = register_user(username, password)
+
+        if success:
+            return redirect(url_for("home"))
+
+        return render_template(
+            "register.html",
+            error=message
+        )
+
+    return render_template("register.html")
+
+
+@app.route("/login", methods=["POST"])
+def login():
+
+    username = request.form.get("username", "").strip()
+    password = request.form.get("password", "")
+
+    if verify_user(username, password):
+        session.clear()
+        session["username"] = username
+        return redirect(url_for("player"))
+
+    return render_template(
+        "login.html",
+        error="Invalid username or password."
+    )
+
+
+@app.route("/player")
+def player():
+
+    if "username" not in session:
+        return redirect(url_for("home"))
+
+    return render_template(
+        "player.html",
+        username=session["username"]
+    )
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    session.clear()
+    return redirect(url_for("home"))
+
+
+if __name__ == "__main__":
+    init_db()
+    app.run(host="127.0.0.1", port=5000)
+
+
+
+
+
+
+
+
+
+
+
+
+

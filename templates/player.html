@@ -1,0 +1,53 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameGuard - Player Dashboard</title>
+    <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+
+    <div class="login-box">
+
+        <h1>GAMEGUARD</h1>
+        <p class="subtitle">Gaming Account Security System</p>
+
+        <h2>Welcome, {{ username }}!</h2>
+
+        <p style="color: #4ade80;">
+            Authentication Successful
+        </p>
+
+        <hr style="border: 1px solid #334155;">
+
+        <h3>Account Security Status</h3>
+
+        <p>Password Hashing: Enabled</p>
+        <p>Session Protection: Enabled</p>
+        <p>CSRF Protection: Enabled</p> 
+          {% if mfa_enabled %}
+        <p style="color: #4ade80;">
+            Multi-Factor Authentication: Enabled
+        </p>
+       {% else %}
+        <p> Multi-Factor Authentication: Pending</p>
+       {% endif %}
+        <p>Risk-Based Authentication: Pending</p>
+
+        <form method="POST" action="/logout">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token }}">
+
+            <button type="submit">LOG OUT</button>
+
+        </form>
+
+        <p class="footer">MAC 246 - Advanced Network Security</p>
+
+    </div>
+
+</body>
+</html>

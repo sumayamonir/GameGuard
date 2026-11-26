@@ -1,0 +1,65 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameGuard - Create Account</title>
+    <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+
+    <div class="login-box">
+
+        <h1>GAMEGUARD</h1>
+        <p class="subtitle">Gaming Account Security System</p>
+
+        <h2>Create Account</h2>
+
+        {% if error %}
+            <p style="color: #f87171;">{{ error }}</p>
+        {% endif %}
+
+        <form method="POST" action="/register">
+            <input type="hidden" name="csrf_token"
+            value="{{ csrf_token }}"> 
+            <label for="username">Username</label>
+            <input type="text" id="username"
+                   name="username"
+                   placeholder="Choose your username"
+                   required>
+
+            <label for="password">Password</label>
+            <input type="password" id="password"
+                   name="password"
+                   placeholder="Create a strong password"
+                   minlength="15"
+                   required>
+
+            <label for="confirm_password">Confirm Password</label>
+            <input type="password" id="confirm_password"
+                   name="confirm_password"
+                   placeholder="Confirm your password"
+                   required>
+
+            <button type="submit">CREATE ACCOUNT</button>
+
+        </form>
+
+        <p class="security">
+            Passwords are protected using secure hashing.
+        </p>
+
+        <p style="text-align: center;">
+            <a href="/" style="color: #38bdf8;">
+                Already have an account? Login
+            </a>
+        </p>
+
+        <p class="footer">MAC 246 - Advanced Network Security</p>
+
+    </div>
+
+</body>
+</html>

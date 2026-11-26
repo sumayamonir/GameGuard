@@ -1,0 +1,56 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GameGuard - Security Verification</title>
+    <link rel="stylesheet" href="/static/login.css">
+</head>
+<body>
+
+    <div class="login-box">
+
+        <h1>GAMEGUARD</h1>
+        <p class="subtitle">Gaming Account Security System</p>
+
+        <h2>Security Verification</h2>
+
+        <p>Enter the verification code from your Authenticator app.</p>
+
+        {% if error %}
+            <p style="color: #f87171;">{{ error }}</p>
+        {% endif %}
+
+        <form method="POST" action="/mfa/verify">
+
+            <input type="hidden" name="csrf_token"
+                   value="{{ csrf_token }}">
+
+            <label for="otp">Authentication Code</label>
+
+            <input type="text" id="otp"
+                   name="otp"
+                   placeholder="Enter 6-digit code"
+                   maxlength="6"
+                   pattern="[0-9]{6}"
+                   inputmode="numeric"
+                   autocomplete="one-time-code"
+                   required>
+
+            <button type="submit">VERIFY IDENTITY</button>
+
+        </form>
+
+        <p class="security">
+            Two-Factor Authentication
+        </p>
+
+        <p class="footer">
+            MAC 246 - Advanced Network Security
+        </p>
+
+    </div>
+
+</body>
+</html>
