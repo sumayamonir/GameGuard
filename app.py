@@ -1,6 +1,6 @@
-
 from flask import Flask, render_template, request
 from flask import redirect, url_for, session
+
 from database import init_db
 from update_database import update_database
 from auth import register_user, verify_user
@@ -11,9 +11,38 @@ from mfa_service import prepare_mfa, validate_mfa
 import secrets
 import hmac
 import time
+import os
+
+from activity_logger import init_activity_db, log_activity
+
+from adaptive_auth import (
+    assess_login,
+    authentication_decision,
+    get_device_id
+)
+
+from trusted_device import (
+    init_trusted_devices,
+    trust_device,
+    is_trusted_device,
+    TRUST_DURATION
+)
+
 
 app = Flask(__name__)
 app.secret_key = secrets.token_hex(32)
+
+AUTH_MODE = os.getenv(
+    "GAMEGUARD_AUTH_MODE", "mandatory_mfa"
+)
+
+if AUTH_MODE not in {
+    "password_only",
+    "mandatory_mfa",
+    "adaptive_mfa"
+}:
+    raise ValueError("Invalid authentication mode")
+
 
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -87,19 +116,117 @@ def login():
 
     session.clear()
 
+    ip_address = request.remote_addr or "unknown"
+    device_token = request.cookies.get("gameguard_device")
+    device_id = get_device_id(device_token)
+
+    risk = assess_login(
+        username, ip_address, device_id
+    )
+
+    trusted = is_trusted_device(
+        username, device_token
+    )
+
     if not verify_user(username, password):
+
+        log_activity(
+            username,
+            ip_address,
+            device_id,
+            "FAILED",
+            risk["score"],
+            risk["level"],
+            risk["reasons"]
+        )
+
         return render_template(
             "login.html",
             error="Invalid username or password."
         )
 
+    decision = authentication_decision(
+        AUTH_MODE,
+        risk,
+        mfa_enabled=get_mfa_status(username),
+        trusted_device=trusted
+    )
+
+
+    if decision == "ALLOW":
+
+        log_activity(
+            username,
+            ip_address,
+            device_id,
+            "SUCCESS",
+            risk["score"],
+            risk["level"],
+            risk["reasons"]
+        )
+
+        session.clear()
+        session["username"] = username
+        session["auth_complete"] = True
+        session["auth_mode"] = AUTH_MODE
+        session["mfa_verified"] = False
+
+        return redirect(url_for("player"))
+
+    session["pending_risk"] = risk
+    session["pending_device_id"] = device_id
+    session["pending_ip"] = ip_address
+    session["pending_decision"] = decision
+
     session["pending_user"] = username
     session["pending_since"] = int(time.time())
 
-    if get_mfa_status(username):
+    if decision == "MFA_REQUIRED":
         return redirect(url_for("mfa_verify"))
 
-    return redirect(url_for("mfa_setup"))
+    if decision == "MFA_SETUP":
+        return redirect(url_for("mfa_setup"))
+
+    session.clear()
+    return redirect(url_for("home"))
+
+
+def complete_mfa_login(username):
+
+    risk = session.get("pending_risk", {})
+    ip_address = request.remote_addr or "unknown"
+
+    token = trust_device(username)
+    device_id = get_device_id(token)
+
+    log_activity(
+        username,
+        ip_address,
+        device_id,
+        "SUCCESS",
+        risk.get("score", 0),
+        risk.get("level", "LOW"),
+        risk.get("reasons", [])
+    )
+
+    session.clear()
+    session["username"] = username
+    session["mfa_verified"] = True
+    session["auth_complete"] = True
+    session["auth_mode"] = AUTH_MODE
+
+    response = redirect(url_for("player"))
+
+    response.set_cookie(
+        "gameguard_device",
+        token,
+        max_age=TRUST_DURATION,
+        httponly=True,
+        samesite="Lax",
+        secure=request.is_secure
+    )
+
+    return response
 
 
 def pending_user():
@@ -142,11 +269,7 @@ def mfa_setup():
         )
 
         if success:
-            session.clear()
-            session["username"] = username
-            session["mfa_verified"] = True
-
-            return redirect(url_for("player"))
+            return complete_mfa_login(username)
 
         error = message
 
@@ -175,11 +298,7 @@ def mfa_verify():
         success, message = validate_mfa(username, code)
 
         if success:
-            session.clear()
-            session["username"] = username
-            session["mfa_verified"] = True
-
-            return redirect(url_for("player"))
+            return complete_mfa_login(username)
 
         return render_template(
             "mfa_verify.html", error=message
@@ -194,13 +313,33 @@ def player():
     if not session.get("username"):
         return redirect(url_for("home"))
 
-    if not session.get("mfa_verified"):
+    if not session.get("auth_complete"):
         return redirect(url_for("home"))
+
+    if session.get("auth_mode") != AUTH_MODE:
+        return redirect(url_for("home"))
+
+    if AUTH_MODE == "mandatory_mfa":
+        if not session.get("mfa_verified"):
+            return redirect(url_for("home"))
+
+    if AUTH_MODE == "adaptive_mfa":
+        if not session.get("mfa_verified"):
+
+            token = request.cookies.get(
+                "gameguard_device"
+            )
+
+            if not is_trusted_device(
+                session["username"], token
+            ):
+                session.clear()
+                return redirect(url_for("home"))
 
     return render_template(
         "player.html",
         username=session["username"],
-        mfa_enabled=True
+        mfa_enabled=get_mfa_status(session["username"])
     )
 
 
@@ -211,16 +350,10 @@ def logout():
 
 
 if __name__ == "__main__":
+
     init_db()
     update_database()
+    init_activity_db()
+    init_trusted_devices()
+
     app.run(host="127.0.0.1", port=5000)
-
-
-
-
-
-
-
-
-
-
