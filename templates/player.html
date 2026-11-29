@@ -34,8 +34,14 @@
        {% else %}
         <p> Multi-Factor Authentication: Pending</p>
        {% endif %}
-        <p>Risk-Based Authentication: Pending</p>
-
+       {% if session.get('auth_mode') == 'adaptive_mfa' %}
+       <p style="color: #4ade80;">
+       Risk-Based Authentication: Enabled
+       </p>
+       {% else %}
+       <p>Risk-Based Authentication: Disabled</p>
+       {% endif %}
+ 
         <form method="POST" action="/logout">
 
             <input type="hidden" name="csrf_token"
