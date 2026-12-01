@@ -13,6 +13,13 @@ import hmac
 import time
 import os
 
+from password_limiter import (
+    init_password_limiter,
+    check_password_lockout,
+    record_password_failure,
+    reset_password_attempts
+)
+
 from activity_logger import init_activity_db, log_activity
 
 from adaptive_auth import (
@@ -45,6 +52,7 @@ if AUTH_MODE not in {
 
 
 app.config.update(
+    SESSION_COOKIE_SECURE=True,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax"
 )
@@ -120,6 +128,14 @@ def login():
     device_token = request.cookies.get("gameguard_device")
     device_id = get_device_id(device_token)
 
+    locked, remaining = check_password_lockout(username)
+
+    if locked:
+        return render_template(
+            "login.html",
+            error=f"Too many failed attempts. Try again in {remaining} seconds."
+        ), 429
+
     risk = assess_login(
         username, ip_address, device_id
     )
@@ -140,10 +156,18 @@ def login():
             risk["reasons"]
         )
 
+        if record_password_failure(username):
+            return render_template(
+                "login.html",
+                error="Too many failed attempts. Try again in 60 seconds."
+            ), 429
+
         return render_template(
             "login.html",
             error="Invalid username or password."
         )
+
+    reset_password_attempts(username)
 
     decision = authentication_decision(
         AUTH_MODE,
@@ -355,5 +379,10 @@ if __name__ == "__main__":
     update_database()
     init_activity_db()
     init_trusted_devices()
+    init_password_limiter()
 
-    app.run(host="127.0.0.1", port=5000)
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        ssl_context=("certs/cert.pem", "certs/key.pem")
+    )

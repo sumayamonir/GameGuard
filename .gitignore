@@ -233,3 +233,6 @@ __pycache__/
 *.sqlite3
 .mfa.key
 .env
+
+# Local HTTPS certificates
+/certs/
