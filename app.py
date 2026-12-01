@@ -52,6 +52,7 @@ if AUTH_MODE not in {
 
 
 app.config.update(
+    SESSION_COOKIE_SECURE=True,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax"
 )
@@ -380,4 +381,8 @@ if __name__ == "__main__":
     init_trusted_devices()
     init_password_limiter()
 
-    app.run(host="127.0.0.1", port=5000)
+    app.run(
+        host="127.0.0.1",
+        port=5000,
+        ssl_context=("certs/cert.pem", "certs/key.pem")
+    )
